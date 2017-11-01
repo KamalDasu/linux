@@ -12,6 +12,7 @@
 #define __DSA_PRIV_H
 
 #include <linux/phy.h>
+#include <linux/phylink.h>
 #include <linux/netdevice.h>
 #include <linux/netpoll.h>
 #include <net/dsa.h>
@@ -75,14 +76,12 @@ struct dsa_slave_priv {
 	/* DSA port data, such as switch, port index, etc. */
 	struct dsa_port		*dp;
 
-	/*
-	 * The phylib phy_device pointer for the PHY connected
-	 * to this port.
-	 */
-	phy_interface_t		phy_interface;
 	int			old_link;
 	int			old_pause;
 	int			old_duplex;
+
+	/* PHYLINK members */
+	struct phylink		*pl;
 
 #ifdef CONFIG_NET_POLL_CONTROLLER
 	struct netpoll		*netpoll;
