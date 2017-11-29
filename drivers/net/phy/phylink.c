@@ -58,6 +58,7 @@ struct phylink {
 	bool mac_link_dropped;
 
 	struct sfp_bus *sfp_bus;
+	struct device_node *dn;
 };
 
 static inline void linkmode_zero(unsigned long *dst)
@@ -682,15 +683,19 @@ int phylink_of_phy_connect(struct phylink *pl, struct device_node *dn,
 	struct phy_device *phy_dev;
 	int ret;
 
-	/* Fixed links are handled without needing a PHY */
-	if (pl->link_an_mode == MLO_AN_FIXED)
-		return 0;
+	if (pl->link_an_mode == MLO_AN_FIXED) {
+		ret = of_phy_register_fixed_link(dn);
+		if (ret)
+			return ret;
 
-	phy_node = of_parse_phandle(dn, "phy-handle", 0);
-	if (!phy_node)
-		phy_node = of_parse_phandle(dn, "phy", 0);
-	if (!phy_node)
-		phy_node = of_parse_phandle(dn, "phy-device", 0);
+		phy_node = of_node_get(dn);
+	} else {
+		phy_node = of_parse_phandle(dn, "phy-handle", 0);
+		if (!phy_node)
+			phy_node = of_parse_phandle(dn, "phy", 0);
+		if (!phy_node)
+			phy_node = of_parse_phandle(dn, "phy-device", 0);
+	}
 
 	if (!phy_node) {
 		if (pl->link_an_mode == MLO_AN_PHY) {
@@ -705,13 +710,24 @@ int phylink_of_phy_connect(struct phylink *pl, struct device_node *dn,
 	/* We're done with the phy_node handle */
 	of_node_put(phy_node);
 
-	if (!phy_dev)
-		return -ENODEV;
+	if (!phy_dev) {
+		ret = -ENODEV;
+		goto out;
+	}
 
 	ret = phylink_bringup_phy(pl, phy_dev);
-	if (ret)
+	if (ret) {
 		phy_detach(phy_dev);
+		goto out;
+	}
 
+	pl->dn = dn;
+
+	return ret;
+
+out:
+	if (pl->link_an_mode == MLO_AN_FIXED)
+		of_phy_deregister_fixed_link(dn);
 	return ret;
 }
 EXPORT_SYMBOL_GPL(phylink_of_phy_connect);
@@ -733,6 +749,8 @@ void phylink_disconnect_phy(struct phylink *pl)
 		flush_work(&pl->resolve);
 
 		phy_disconnect(phy);
+		if (pl->link_an_mode == MLO_AN_FIXED)
+			of_phy_deregister_fixed_link(pl->dn);
 	}
 }
 EXPORT_SYMBOL_GPL(phylink_disconnect_phy);
