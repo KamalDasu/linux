@@ -593,8 +593,6 @@ static int etnaviv_pdev_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct component_match *match = NULL;
 
-	dma_set_coherent_mask(&pdev->dev, DMA_BIT_MASK(32));
-
 	if (!dev->platform_data) {
 		struct device_node *core_node;
 
@@ -654,16 +652,26 @@ static int __init etnaviv_init(void)
 	 * the DRM platform device.
 	 */
 	for_each_compatible_node(np, NULL, "vivante,gc") {
+		struct platform_device *pdev;
+
 		if (!of_device_is_available(np))
 			continue;
-		pdev = platform_device_register_simple("etnaviv", -1,
-						       NULL, 0);
+
+		pdev = platform_device_register_simple("etnaviv", -1, NULL, 0);
 		if (IS_ERR(pdev)) {
 			ret = PTR_ERR(pdev);
 			of_node_put(np);
 			goto unregister_platform_driver;
 		}
 		etnaviv_drm = pdev;
+
+		/*
+		 * There might be a nicer way to configure the virtual master
+		 * device DMA ops than to use the configuration of the first
+		 * GPU device, but this is good enough for now.
+		 */
+		of_dma_configure(&pdev->dev, np, false);
+
 		of_node_put(np);
 		break;
 	}
