@@ -352,6 +352,10 @@
 			};
 		};		
 
+		hwmon {
+			compatible = "zii,rave-sp-hwmon-rdu2";
+		};
+
 		backlight {
 			compatible = "zii,rave-sp-backlight";
 			status = "okay";
