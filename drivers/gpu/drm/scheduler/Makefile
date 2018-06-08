@@ -21,6 +21,6 @@
 #
 #
 ccflags-y := -Iinclude/drm
-gpu-sched-y := gpu_scheduler.o sched_fence.o
+gpu-sched-y := gpu_scheduler.o sched_fence.o sched_stats.o
 
 obj-$(CONFIG_DRM_SCHED) += gpu-sched.o
