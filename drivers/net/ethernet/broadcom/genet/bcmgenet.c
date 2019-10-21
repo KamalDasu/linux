@@ -3525,8 +3525,11 @@ static int bcmgenet_probe(struct platform_device *pdev)
 	else
 		priv->version = pd->genet_version;
 
-	priv->clk = devm_clk_get(&priv->pdev->dev, "enet");
+	priv->clk = devm_clk_get(&priv->pdev->dev, "sw_genet");
 	if (IS_ERR(priv->clk)) {
+		if (PTR_ERR(priv->clk) == -EPROBE_DEFER)
+			return -EPROBE_DEFER;
+
 		dev_warn(&priv->pdev->dev, "failed to get enet clock\n");
 		priv->clk = NULL;
 	}
@@ -3541,13 +3544,13 @@ static int bcmgenet_probe(struct platform_device *pdev)
 	priv->rx_buf_len = RX_BUF_LENGTH;
 	INIT_WORK(&priv->bcmgenet_irq_work, bcmgenet_irq_task);
 
-	priv->clk_wol = devm_clk_get(&priv->pdev->dev, "enet-wol");
+	priv->clk_wol = devm_clk_get(&priv->pdev->dev, "sw_genetwol");
 	if (IS_ERR(priv->clk_wol)) {
 		dev_warn(&priv->pdev->dev, "failed to get enet-wol clock\n");
 		priv->clk_wol = NULL;
 	}
 
-	priv->clk_eee = devm_clk_get(&priv->pdev->dev, "enet-eee");
+	priv->clk_eee = devm_clk_get(&priv->pdev->dev, "sw_geneteee");
 	if (IS_ERR(priv->clk_eee)) {
 		dev_warn(&priv->pdev->dev, "failed to get enet-eee clock\n");
 		priv->clk_eee = NULL;
