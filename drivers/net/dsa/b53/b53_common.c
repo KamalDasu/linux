@@ -2311,11 +2311,14 @@ static int b53_irq_setup(struct b53_device *dev)
 {
 	int ret;
 
+	if (dev->irq <= 0)
+		return -ENXIO;
+
 	ret = b53_irq_setup_common(dev);
 	if (ret)
 		return ret;
 
-	ret = request_threaded_irq(dev->pdata->irq, NULL, b53_irq_thread_fn,
+	ret = request_threaded_irq(dev->irq, NULL, b53_irq_thread_fn,
 				   IRQF_ONESHOT, dev_name(dev->dev), dev);
 	if (ret)
 		b53_irq_free_common(dev);
@@ -2325,7 +2328,10 @@ static int b53_irq_setup(struct b53_device *dev)
 
 static void b53_irq_free(struct b53_device *dev)
 {
-	free_irq(dev->pdata->irq, dev);
+	if (dev->irq <= 0)
+		return;
+
+	free_irq(dev->irq, dev);
 
 	mutex_lock(&dev->reg_mutex);
 	b53_irq_free_common(dev);
@@ -2341,11 +2347,12 @@ static int b53_irq_init(struct b53_device *dev)
 	 * interrupt towards the host. Newer chips have an interrupt controller
 	 * outside of the roboswitch (58xx, 7445, 7278 etc.).
 	 */
-	if ((is531x5(dev) || is63xx(dev)) && dev->pdata->irq > 0) {
+	if ((is531x5(dev) || is63xx(dev))) {
 		ret = b53_irq_setup(dev);
 		/* Try polling */
-		if (ret < 0)
+		if (ret < 0) {
 			polling = true;
+		}
 	}
 
 	/* Those chips do not support an external interrupt towards the host */
@@ -2360,7 +2367,7 @@ static int b53_irq_init(struct b53_device *dev)
 
 static void b53_irq_exit(struct b53_device *dev)
 {
-	if ((is531x5(dev) || is63xx(dev)) && dev->pdata->irq > 0)
+	if (is531x5(dev) || is63xx(dev))
 		b53_irq_free(dev);
 	if (is5325(dev) || is5365(dev) || is539x(dev))
 		b53_irq_poll_free(dev);
@@ -2852,6 +2859,7 @@ int b53_switch_register(struct b53_device *dev)
 	if (dev->pdata) {
 		dev->chip_id = dev->pdata->chip_id;
 		dev->enabled_ports = dev->pdata->enabled_ports;
+		dev->irq = dev->pdata->irq;
 	}
 
 	if (!dev->chip_id && b53_switch_detect(dev))
@@ -2867,7 +2875,11 @@ int b53_switch_register(struct b53_device *dev)
 	if (ret)
 		return ret;
 
-	return dsa_register_switch(dev->ds);
+	ret = dsa_register_switch(dev->ds);
+	if (ret)
+		b53_irq_exit(dev);
+
+	return ret;
 }
 EXPORT_SYMBOL(b53_switch_register);
 

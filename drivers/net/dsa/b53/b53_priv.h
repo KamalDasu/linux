@@ -120,6 +120,7 @@ struct b53_device {
 	const struct b53_io_ops *ops;
 
 	/* chip specific data */
+	int irq;
 	u32 chip_id;
 	u8 core_rev;
 	u8 vta_regs[3];
