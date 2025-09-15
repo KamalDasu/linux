@@ -17,4 +17,14 @@ struct work_struct;
 
 void mmc_blk_mq_complete_work(struct work_struct *work);
 
+#define MMC_BLK_PART_INVALID	UINT_MAX	/* Unknown partition active */
+
+#if IS_ENABLED(CONFIG_MMC_PSTORE)
+void mmcpstore_register(struct mmc_card *card, const char *disk_name);
+void mmcpstore_unregister(void);
+#else
+static inline void mmcpstore_register(struct mmc_card *card, const char *disk_name) {}
+static inline void mmcpstore_unregister(void) {}
+#endif
+
 #endif

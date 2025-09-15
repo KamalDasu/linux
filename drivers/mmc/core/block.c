@@ -3358,6 +3358,10 @@ static int mmc_blk_probe(struct mmc_card *card)
 
 	mmc_blk_rpmb_add(card);
 
+	/* Register as pstore backend if configured */
+	if (mmc_card_mmc(card) || mmc_card_sd(card))
+		mmcpstore_register(card, md->disk->disk_name);
+
 	return 0;
 
 out:
@@ -3487,6 +3491,7 @@ out_bus_unreg:
 
 static void __exit mmc_blk_exit(void)
 {
+	mmcpstore_unregister();
 	mmc_unregister_driver(&mmc_driver);
 	unregister_blkdev(MMC_BLOCK_MAJOR, "mmc");
 	unregister_chrdev_region(mmc_rpmb_devt, MAX_DEVICES);

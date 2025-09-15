@@ -34,6 +34,17 @@ config PWRSEQ_SIMPLE
 	  This driver can also be built as a module. If so, the module
 	  will be called pwrseq_simple.
 
+config MMC_PSTORE
+	tristate "MMC pstore backend support"
+	depends on MMC_BLOCK
+	select PSTORE_BLK
+	help
+	  This option enables MMC devices to be used as pstore backends.
+	  This allows kernel crash logs and other pstore data to be stored
+	  on MMC/SD storage devices for post-mortem analysis.
+
+	  If you want to store kernel crash logs on MMC devices, say Y.
+
 config MMC_BLOCK
 	tristate "MMC block device driver"
 	depends on BLOCK
