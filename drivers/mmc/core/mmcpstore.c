@@ -70,6 +70,13 @@ static int mmcpstore_do_request(char *buf, size_t size, loff_t sect_offset,
 	if (!cxt || !cxt->card)
 		return -ENODEV;
 
+	/* Check partition boundaries to prevent GPT corruption */
+	if (sect_offset + blocks > (cxt->size >> 9)) {
+		pr_err("Request exceeds partition boundary: sect_offset=%lld, blocks=%u, partition_sectors=%llu\n",
+		       sect_offset, blocks, cxt->size >> 9);
+		return -EINVAL;
+	}
+
 	if (size % MMC_PSTORE_SECTOR_SIZE) {
 		pr_err("Size must be multiple of %d bytes\n", MMC_PSTORE_SECTOR_SIZE);
 		return -EINVAL;
@@ -359,13 +366,15 @@ void mmcpstore_register(struct mmc_card *card, const char *disk_name)
 
 	/* Initialize context */
 	cxt->card = card;
-	cxt->start_sect = 0; /* Use entire device for now */
+	/* Get partition start offset and size from block device */
+	cxt->start_sect = bdev->bd_start_sect;
 	cxt->size = bdev_nr_bytes(bdev);
-	pr_info("Raw device size: %llu bytes\n", cxt->size);
+	pr_info("Partition start sector: %llu, size: %llu bytes\n",
+		(unsigned long long)cxt->start_sect, cxt->size);
 	/* Ensure size is sector-aligned (multiple of 512 bytes) */
 	cxt->size &= ~(SECTOR_SIZE - 1);
-	pr_info("Aligned device size: %llu bytes (%llu sectors)\n",
-		cxt->size, cxt->size / SECTOR_SIZE);
+	pr_info("Aligned partition: start_sect=%llu, size=%llu bytes (%llu sectors)\n",
+		(unsigned long long)cxt->start_sect, cxt->size, cxt->size / SECTOR_SIZE);
 	mutex_init(&cxt->lock);
 
 	/* Close file - we'll use MMC layer directly */
