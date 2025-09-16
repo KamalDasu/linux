@@ -14,6 +14,8 @@
 #include <linux/pstore_blk.h>
 #include <linux/blkdev.h>
 #include <linux/slab.h>
+#include <linux/fs.h>
+#include <linux/file.h>
 #include <linux/mmc/mmc.h>
 #include <linux/mmc/host.h>
 #include <linux/mmc/card.h>
@@ -261,36 +263,36 @@ void mmcpstore_register(struct mmc_card *card, const char *disk_name)
 	}
 
 	/* Open the block device to get size information */
-	bdev = blkdev_get_by_path(conf.device, FMODE_READ, NULL);
-	if (IS_ERR(bdev)) {
-		dev_t devt = name_to_dev_t(conf.device);
-		if (devt == 0) {
-			pr_err("Invalid device %s\n", conf.device);
-			return;
-		}
-		bdev = blkdev_get_by_dev(devt, FMODE_READ, NULL);
-		if (IS_ERR(bdev)) {
-			pr_err("Failed to open device %s: %ld\n",
-			       conf.device, PTR_ERR(bdev));
-			return;
-		}
+	struct file *file = filp_open(conf.device, O_RDONLY, 0);
+	if (IS_ERR(file)) {
+		pr_err("Failed to open device %s: %ld\n",
+		       conf.device, PTR_ERR(file));
+		return;
 	}
+
+	if (!S_ISBLK(file_inode(file)->i_mode)) {
+		pr_err("'%s' is not block device!\n", conf.device);
+		fput(file);
+		return;
+	}
+
+	bdev = I_BDEV(file->f_mapping->host);
 
 	/* Allocate context */
 	cxt = kzalloc(sizeof(*cxt), GFP_KERNEL);
 	if (!cxt) {
-		blkdev_put(bdev, FMODE_READ);
+		fput(file);
 		return;
 	}
 
 	/* Initialize context */
 	cxt->card = card;
 	cxt->start_sect = 0; /* Use entire device for now */
-	cxt->size = i_size_read(bdev->bd_inode);
+	cxt->size = bdev_nr_bytes(bdev);
 	mutex_init(&cxt->lock);
 
-	/* Close block device - we'll use MMC layer directly */
-	blkdev_put(bdev, FMODE_READ);
+	/* Close file - we'll use MMC layer directly */
+	fput(file);
 
 	/* Check minimum size requirement */
 	if (cxt->size < conf.kmsg_size * 2) {
