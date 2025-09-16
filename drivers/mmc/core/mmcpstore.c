@@ -253,7 +253,7 @@ void mmcpstore_register(struct mmc_card *card, const char *disk_name)
 	/* Get pstore configuration */
 	ret = pstore_blk_get_config(&conf);
 	if (ret || !conf.device[0]) {
-		pr_debug("No pstore block device configured (ret=%d, device='%s')\n", 
+		pr_debug("No pstore block device configured (ret=%d, device='%s')\n",
 			 ret, conf.device);
 		return;
 	}
@@ -296,7 +296,7 @@ void mmcpstore_register(struct mmc_card *card, const char *disk_name)
 	pr_info("Raw device size: %llu bytes\n", cxt->size);
 	/* Ensure size is sector-aligned (multiple of 512 bytes) */
 	cxt->size &= ~(SECTOR_SIZE - 1);
-	pr_info("Aligned device size: %llu bytes (%llu sectors)\n", 
+	pr_info("Aligned device size: %llu bytes (%llu sectors)\n",
 		cxt->size, cxt->size / SECTOR_SIZE);
 	mutex_init(&cxt->lock);
 
