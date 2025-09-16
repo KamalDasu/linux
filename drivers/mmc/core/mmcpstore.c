@@ -158,6 +158,16 @@ static ssize_t mmcpstore_read(char *buf, size_t size, loff_t offset)
 	loff_t sect_offset = offset >> 9;
 	int ret;
 
+	/* Validate alignment - MMC requires sector-aligned operations */
+	if (size & (SECTOR_SIZE - 1)) {
+		pr_err("Size must be multiple of 512 bytes\n");
+		return -EINVAL;
+	}
+	if (offset & (SECTOR_SIZE - 1)) {
+		pr_err("Offset must be multiple of 512 bytes\n");
+		return -EINVAL;
+	}
+
 	ret = mmcpstore_do_request(buf, size, sect_offset, false, false);
 	if (ret)
 		return ret;
@@ -177,6 +187,16 @@ static ssize_t mmcpstore_write(const char *buf, size_t size, loff_t offset)
 {
 	loff_t sect_offset = offset >> 9;
 	int ret;
+
+	/* Validate alignment - MMC requires sector-aligned operations */
+	if (size & (SECTOR_SIZE - 1)) {
+		pr_err("Size must be multiple of 512 bytes\n");
+		return -EINVAL;
+	}
+	if (offset & (SECTOR_SIZE - 1)) {
+		pr_err("Offset must be multiple of 512 bytes\n");
+		return -EINVAL;
+	}
 
 	ret = mmcpstore_do_request((char *)buf, size, sect_offset, true, false);
 	if (ret)
@@ -200,6 +220,16 @@ static ssize_t mmcpstore_erase(size_t size, loff_t offset)
 
 	if (!cxt || !cxt->card)
 		return -ENODEV;
+
+	/* Validate alignment - MMC requires sector-aligned operations */
+	if (size & (SECTOR_SIZE - 1)) {
+		pr_err("Size must be multiple of 512 bytes\n");
+		return -EINVAL;
+	}
+	if (offset & (SECTOR_SIZE - 1)) {
+		pr_err("Offset must be multiple of 512 bytes\n");
+		return -EINVAL;
+	}
 
 	start_sect = cxt->start_sect + (offset >> 9);
 	nr_sects = size >> 9;
@@ -228,6 +258,16 @@ static ssize_t mmcpstore_panic_write(const char *buf, size_t size, loff_t offset
 {
 	loff_t sect_offset = offset >> 9;
 	int ret;
+
+	/* Validate alignment - MMC requires sector-aligned operations */
+	if (size & (SECTOR_SIZE - 1)) {
+		pr_err("Size must be multiple of 512 bytes\n");
+		return -EINVAL;
+	}
+	if (offset & (SECTOR_SIZE - 1)) {
+		pr_err("Offset must be multiple of 512 bytes\n");
+		return -EINVAL;
+	}
 
 	ret = mmcpstore_do_request((char *)buf, size, sect_offset, true, true);
 	if (ret)
