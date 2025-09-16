@@ -293,6 +293,11 @@ void mmcpstore_register(struct mmc_card *card, const char *disk_name)
 	cxt->card = card;
 	cxt->start_sect = 0; /* Use entire device for now */
 	cxt->size = bdev_nr_bytes(bdev);
+	pr_info("Raw device size: %llu bytes\n", cxt->size);
+	/* Ensure size is sector-aligned (multiple of 512 bytes) */
+	cxt->size &= ~(SECTOR_SIZE - 1);
+	pr_info("Aligned device size: %llu bytes (%llu sectors)\n", 
+		cxt->size, cxt->size / SECTOR_SIZE);
 	mutex_init(&cxt->lock);
 
 	/* Close file - we'll use MMC layer directly */
