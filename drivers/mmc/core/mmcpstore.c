@@ -248,15 +248,19 @@ void mmcpstore_register(struct mmc_card *card, const char *disk_name)
 	struct block_device *bdev;
 	int ret;
 
+	pr_info("Attempting to register MMC device '%s' as pstore backend\n", disk_name);
+
 	/* Get pstore configuration */
 	ret = pstore_blk_get_config(&conf);
 	if (ret || !conf.device[0]) {
-		pr_debug("No pstore block device configured\n");
+		pr_debug("No pstore block device configured (ret=%d, device='%s')\n", 
+			 ret, conf.device);
 		return;
 	}
 
 	/* Check if this is the configured device */
-	if (strcmp(conf.device, disk_name) != 0) {
+	/* conf.device is like "/dev/mmcblk1p8", disk_name is like "mmcblk1" */
+	if (!strstr(conf.device, disk_name)) {
 		pr_debug("Device %s doesn't match configured device %s\n",
 			 disk_name, conf.device);
 		return;
