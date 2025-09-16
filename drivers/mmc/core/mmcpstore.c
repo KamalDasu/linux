@@ -155,22 +155,35 @@ static int mmcpstore_do_request(char *buf, size_t size, loff_t sect_offset,
  */
 static ssize_t mmcpstore_read(char *buf, size_t size, loff_t offset)
 {
-	loff_t sect_offset = offset >> 9;
+	loff_t aligned_offset = offset & ~(SECTOR_SIZE - 1);
+	size_t aligned_size = ALIGN(offset + size - aligned_offset, SECTOR_SIZE);
+	loff_t sect_offset = aligned_offset >> 9;
+	char *temp_buf = NULL;
 	int ret;
 
-	/* Validate alignment - MMC requires sector-aligned operations */
-	if (size & (SECTOR_SIZE - 1)) {
-		pr_err("Size must be multiple of 512 bytes\n");
-		return -EINVAL;
-	}
-	if (offset & (SECTOR_SIZE - 1)) {
-		pr_err("Offset must be multiple of 512 bytes\n");
-		return -EINVAL;
+	/* If already aligned, do direct read */
+	if ((offset & (SECTOR_SIZE - 1)) == 0 && (size & (SECTOR_SIZE - 1)) == 0) {
+		ret = mmcpstore_do_request(buf, size, sect_offset, false, false);
+		if (ret)
+			return ret;
+		return size;
 	}
 
-	ret = mmcpstore_do_request(buf, size, sect_offset, false, false);
-	if (ret)
+	/* Need alignment handling - allocate temporary buffer */
+	temp_buf = kmalloc(aligned_size, GFP_KERNEL);
+	if (!temp_buf)
+		return -ENOMEM;
+
+	/* Read aligned data */
+	ret = mmcpstore_do_request(temp_buf, aligned_size, sect_offset, false, false);
+	if (ret) {
+		kfree(temp_buf);
 		return ret;
+	}
+
+	/* Copy requested portion to output buffer */
+	memcpy(buf, temp_buf + (offset - aligned_offset), size);
+	kfree(temp_buf);
 
 	return size;
 }
@@ -185,20 +198,41 @@ static ssize_t mmcpstore_read(char *buf, size_t size, loff_t offset)
  */
 static ssize_t mmcpstore_write(const char *buf, size_t size, loff_t offset)
 {
-	loff_t sect_offset = offset >> 9;
+	loff_t aligned_offset = offset & ~(SECTOR_SIZE - 1);
+	size_t aligned_size = ALIGN(offset + size - aligned_offset, SECTOR_SIZE);
+	loff_t sect_offset = aligned_offset >> 9;
+	char *temp_buf = NULL;
 	int ret;
 
-	/* Validate alignment - MMC requires sector-aligned operations */
-	if (size & (SECTOR_SIZE - 1)) {
-		pr_err("Size must be multiple of 512 bytes\n");
-		return -EINVAL;
-	}
-	if (offset & (SECTOR_SIZE - 1)) {
-		pr_err("Offset must be multiple of 512 bytes\n");
-		return -EINVAL;
+	/* If already aligned, do direct write */
+	if ((offset & (SECTOR_SIZE - 1)) == 0 && (size & (SECTOR_SIZE - 1)) == 0) {
+		ret = mmcpstore_do_request((char *)buf, size, sect_offset, true, false);
+		if (ret)
+			return ret;
+		return size;
 	}
 
-	ret = mmcpstore_do_request((char *)buf, size, sect_offset, true, false);
+	/* Need alignment handling - allocate temporary buffer */
+	temp_buf = kmalloc(aligned_size, GFP_KERNEL);
+	if (!temp_buf)
+		return -ENOMEM;
+
+	/* For partial sector writes, read existing data first */
+	if (offset != aligned_offset || size != aligned_size) {
+		ret = mmcpstore_do_request(temp_buf, aligned_size, sect_offset, false, false);
+		if (ret) {
+			kfree(temp_buf);
+			return ret;
+		}
+	}
+
+	/* Copy new data into aligned buffer */
+	memcpy(temp_buf + (offset - aligned_offset), buf, size);
+
+	/* Write aligned data */
+	ret = mmcpstore_do_request(temp_buf, aligned_size, sect_offset, true, false);
+	kfree(temp_buf);
+	
 	if (ret)
 		return ret;
 
@@ -221,18 +255,12 @@ static ssize_t mmcpstore_erase(size_t size, loff_t offset)
 	if (!cxt || !cxt->card)
 		return -ENODEV;
 
-	/* Validate alignment - MMC requires sector-aligned operations */
-	if (size & (SECTOR_SIZE - 1)) {
-		pr_err("Size must be multiple of 512 bytes\n");
-		return -EINVAL;
-	}
-	if (offset & (SECTOR_SIZE - 1)) {
-		pr_err("Offset must be multiple of 512 bytes\n");
-		return -EINVAL;
-	}
-
-	start_sect = cxt->start_sect + (offset >> 9);
-	nr_sects = size >> 9;
+	/* Align to sector boundaries for erase operations */
+	loff_t aligned_offset = offset & ~(SECTOR_SIZE - 1);
+	size_t aligned_size = ALIGN(offset + size - aligned_offset, SECTOR_SIZE);
+	
+	start_sect = cxt->start_sect + (aligned_offset >> 9);
+	nr_sects = aligned_size >> 9;
 
 	mutex_lock(&cxt->lock);
 	ret = mmc_erase(cxt->card, start_sect, nr_sects, MMC_ERASE_ARG);
@@ -259,13 +287,13 @@ static ssize_t mmcpstore_panic_write(const char *buf, size_t size, loff_t offset
 	loff_t sect_offset = offset >> 9;
 	int ret;
 
-	/* Validate alignment - MMC requires sector-aligned operations */
-	if (size & (SECTOR_SIZE - 1)) {
-		pr_err("Size must be multiple of 512 bytes\n");
-		return -EINVAL;
-	}
-	if (offset & (SECTOR_SIZE - 1)) {
-		pr_err("Offset must be multiple of 512 bytes\n");
+	/* 
+	 * During panic, we can't allocate memory for alignment handling.
+	 * If not aligned, we must reject the operation.
+	 */
+	if ((size & (SECTOR_SIZE - 1)) || (offset & (SECTOR_SIZE - 1))) {
+		pr_err("Panic write requires sector alignment (size=%zu, offset=%lld)\n",
+		       size, offset);
 		return -EINVAL;
 	}
 
