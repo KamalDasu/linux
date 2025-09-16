@@ -11,6 +11,7 @@
 
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/pstore.h>
 #include <linux/pstore_blk.h>
 #include <linux/blkdev.h>
 #include <linux/slab.h>
@@ -388,13 +389,17 @@ void mmcpstore_register(struct mmc_card *card, const char *disk_name)
 	}
 
 	/* Setup pstore device info */
-	cxt->dev.flags = PSTORE_FLAGS_DMESG;
+	cxt->dev.flags = PSTORE_FLAGS_DMESG | PSTORE_FLAGS_PMSG | PSTORE_FLAGS_CONSOLE;
 	cxt->dev.zone.total_size = cxt->size;
 	cxt->dev.zone.kmsg_size = conf.kmsg_size;
 	cxt->dev.zone.max_reason = conf.max_reason;
 	cxt->dev.zone.pmsg_size = conf.pmsg_size;
 	cxt->dev.zone.console_size = conf.console_size;
 	cxt->dev.zone.ftrace_size = conf.ftrace_size;
+	
+	pr_info("pstore zone config: total=%lu, kmsg=%lu, pmsg=%lu, console=%lu\n",
+		cxt->dev.zone.total_size, cxt->dev.zone.kmsg_size,
+		cxt->dev.zone.pmsg_size, cxt->dev.zone.console_size);
 	cxt->dev.zone.read = mmcpstore_read;
 	cxt->dev.zone.write = mmcpstore_write;
 	cxt->dev.zone.erase = mmcpstore_erase;
